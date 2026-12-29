@@ -60,6 +60,8 @@ canvas#game{width:100%;max-width:900px;background:#3b7a3a;border:4px solid #000;
  <div id="lk" style="display:none"><input id="lkin" readonly style="width:min(520px,90vw);font-size:16px;padding:8px"><button class="g" onclick="copyLink()">Копировать</button></div>
  <div id="lstat" style="min-height:40px;font-family:Arial;margin:10px;max-width:600px;margin-left:auto;margin-right:auto"></div>
  <div><button id="sbtn" class="r" style="display:none" onclick="mpStart()">НАЧАТЬ БОЙ</button></div>
+ <div style="margin:14px auto;font-family:Arial;font-size:14px;max-width:600px">Если пишет «server-error» (сервер соединения недоступен из вашей сети):<br><button onclick="rawHost()">Соединение без сервера: создать</button></div>
+ <div id="rawp" style="display:none;font-family:Arial;max-width:600px;margin:auto"><div id="rawt" style="margin:6px"></div><textarea id="ans" rows="4" style="width:min(560px,92vw);font-size:12px"></textarea><div><button class="g" id="rb1">OK</button></div></div>
  <button onclick="mpLeave()">← Назад</button></div>
 
 <div id="open" class="screen"><h1>Открытие ящика</h1><div id="st_open" class="stage" style="height:380px"></div><div id="ocnt" style="min-height:100px"></div><button id="obtn" onclick="nextOpen()">Дальше</button></div>
@@ -300,19 +302,42 @@ const N={peer:null,conn:null,role:'',gch:null,send(m){if(N.conn&&N.conn.open)N.c
 function setSt(t){document.getElementById('lstat').textContent=t}
 function pk(u){const r=v=>Math.round(v*10)/10;return[r(u.x),r(u.y),Math.round(u.hp),u.ammo,Math.round(u.sc),u.rage,u.root,Math.round(u.a*100)/100,u.hit,u.idle,u.rv,r(u.rt)]}
 function sendSnap(){const f=F;N.send({k:'s',c:f.cnt,t:f.t,A:pk(f.p),B:pk(f.e),b:f.bul.map(b=>[b.id,Math.round(b.x),Math.round(b.y),b.vx,b.vy,b.c.type,b.sz||1]),ev:f.ev});f.ev=[]}
-function mpClose(){try{if(N.conn)N.conn.close()}catch(e){}try{if(N.peer)N.peer.destroy()}catch(e){}N.conn=null;N.peer=null;N.role='';N.gch=null;document.getElementById('lk').style.display='none';document.getElementById('sbtn').style.display='none';setSt('')}
+function mpClose(){try{if(N.conn)N.conn.close()}catch(e){}try{if(N.peer)N.peer.destroy()}catch(e){}N.conn=null;N.peer=null;N.role='';N.gch=null;document.getElementById('rawp').style.display='none';document.getElementById('lk').style.display='none';document.getElementById('sbtn').style.display='none';setSt('')}
 function mpLeave(){mpClose();show('menu')}
 function copyLink(){const i=document.getElementById('lkin');i.select();try{navigator.clipboard.writeText(i.value)}catch(e){document.execCommand('copy')}setSt('Ссылка скопирована. Отправьте её другу.')}
 function mpHost(){if(typeof Peer=='undefined'){setSt('Не загрузилась библиотека PeerJS. Нужен интернет.');return}mpClose();N.role='host';setSt('Создаём комнату...');
  N.peer=new Peer();N.peer.on('open',id=>{document.getElementById('lkin').value=location.href.split('#')[0]+'#join='+id;document.getElementById('lk').style.display='block';
   setSt('Отправьте ссылку другу и ждите его подключения.'+(location.protocol=='file:'?' Внимание: файл открыт локально, поэтому друг не сможет открыть такую ссылку. Выложите файл на любой хостинг (например GitHub Pages или Netlify Drop) и создайте комнату уже оттуда.':''))});
- N.peer.on('connection',c=>{if(N.conn){c.close();return}N.conn=c;wire(c)});N.peer.on('error',e=>setSt('Ошибка сети: '+e.type))}
+ N.peer.on('connection',c=>{if(N.conn){c.close();return}N.conn=c;wire(c)});N.peer.on('error',perr)}
 function mpJoin(id){if(typeof Peer=='undefined'){setSt('Не загрузилась библиотека PeerJS. Нужен интернет.');return}mpClose();N.role='guest';setSt('Подключаемся к комнате...');
- N.peer=new Peer();N.peer.on('open',()=>{const c=N.peer.connect(id,{reliable:true});N.conn=c;wire(c)});N.peer.on('error',e=>setSt('Ошибка подключения: '+e.type+'. Возможно, комната закрыта.'))}
-function autoJoin(){const id=location.hash.slice(6);history.replaceState(null,'',location.href.split('#')[0]);if(id){show('lobby');mpJoin(id)}}
+ N.peer=new Peer();N.peer.on('open',()=>{const c=N.peer.connect(id,{reliable:true});N.conn=c;wire(c)});N.peer.on('error',perr)}
+function autoJoin(){const h=location.hash;history.replaceState(null,'',location.href.split('#')[0]);if(h.startsWith('#join=')){show('lobby');mpJoin(h.slice(6))}else if(h.startsWith('#offer=')){rawGuest(h.slice(7))}}
 function wire(c){c.on('open',()=>{N.send({k:'hi',ch:save.sel});setSt(N.role=='host'?'Соперник подключился. Нажмите «Начать бой».':'Подключено. Ждём, пока хозяин комнаты начнёт бой.');if(N.role=='host')document.getElementById('sbtn').style.display=''});
  c.on('data',onData);
  c.on('close',()=>{N.conn=null;if(F&&F.net&&!F.over&&cur=='fight'){F.over=1;cancelAnimationFrame(raf);alert('Соперник отключился');mpClose();show('menu')}else{setSt('Соперник отключился.');document.getElementById('sbtn').style.display='none'}})}
+
+function perr(e){setSt('Ошибка ('+e.type+'). '+(['server-error','socket-error','network','socket-closed','browser-incompatible'].includes(e.type)?'Сервер соединения недоступен из вашей сети. Нажмите «Соединение без сервера: создать» ниже.':'Возможно, комната закрыта.'))}
+const ICE={iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'},{urls:'stun:global.stun.twilio.com:3478'}]};
+let RPC=null;
+const enc=o=>btoa(JSON.stringify({type:o.type,sdp:o.sdp})).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const dec=t=>{t=t.trim().replace(/-/g,'+').replace(/_/g,'/');while(t.length%4)t+='=';return JSON.parse(atob(t))};
+function gather(pc){return new Promise(res=>{if(pc.iceGatheringState=='complete')return res();const t=setTimeout(res,5000);pc.onicegatheringstatechange=()=>{if(pc.iceGatheringState=='complete'){clearTimeout(t);res()}}})}
+function rawConn(dc){const h={};const c={open:dc.readyState=='open',send:m=>dc.send(JSON.stringify(m)),close:()=>{try{dc.close()}catch(e){}},on:(ev,f)=>{h[ev]=f;if(ev=='open'&&dc.readyState=='open')setTimeout(f,0)}};
+ dc.onopen=()=>{c.open=true;h.open&&h.open()};dc.onmessage=e=>h.data&&h.data(JSON.parse(e.data));dc.onclose=()=>{c.open=false;h.close&&h.close()};return c}
+async function rawHost(){if(!window.RTCPeerConnection){setSt('Ваш браузер не поддерживает WebRTC.');return}mpClose();N.role='host';setSt('Собираем данные соединения...');
+ const pc=new RTCPeerConnection(ICE);RPC=pc;N.peer={destroy:()=>pc.close()};const dc=pc.createDataChannel('g');N.conn=rawConn(dc);wire(N.conn);
+ await pc.setLocalDescription(await pc.createOffer());await gather(pc);
+ document.getElementById('lkin').value=location.href.split('#')[0]+'#offer='+enc(pc.localDescription);document.getElementById('lk').style.display='block';
+ document.getElementById('rawp').style.display='block';document.getElementById('rawt').textContent='1) Отправьте ссылку другу. 2) Друг откроет её и пришлёт вам в ответ код. 3) Вставьте код ниже и нажмите «Соединить».';
+ const a=document.getElementById('ans');a.value='';a.readOnly=false;const b=document.getElementById('rb1');b.textContent='Соединить';
+ b.onclick=async()=>{try{await pc.setRemoteDescription(dec(a.value));setSt('Соединяемся...')}catch(e){setSt('Не удалось прочитать код. Скопируйте его целиком, без пробелов и переносов.')}};
+ setSt('Ждём ответ друга.')}
+async function rawGuest(code){if(!window.RTCPeerConnection){show('lobby');setSt('Ваш браузер не поддерживает WebRTC.');return}mpClose();N.role='guest';show('lobby');setSt('Собираем ответ...');
+ const pc=new RTCPeerConnection(ICE);RPC=pc;N.peer={destroy:()=>pc.close()};pc.ondatachannel=e=>{N.conn=rawConn(e.channel);wire(N.conn)};
+ try{await pc.setRemoteDescription(dec(code))}catch(e){setSt('Ссылка повреждена. Попросите друга создать её заново.');return}
+ await pc.setLocalDescription(await pc.createAnswer());await gather(pc);
+ document.getElementById('rawp').style.display='block';document.getElementById('rawt').textContent='Скопируйте этот код и отправьте его хозяину комнаты. Пока он не вставит код у себя, соединения не будет.';
+ const a=document.getElementById('ans');a.value=enc(pc.localDescription);a.readOnly=true;const b=document.getElementById('rb1');b.textContent='Копировать код';b.onclick=()=>{a.select();try{document.execCommand('copy')}catch(e){}setSt('Код скопирован. Отправьте его хозяину.')};setSt('Ждём хозяина.')}
 function mpStart(){if(!N.conn||!N.gch)return;const i=Math.floor(Math.random()*MAPS.length);N.send({k:'start',map:i,h:save.sel,g:N.gch});startFight(byId(save.sel),byId(N.gch),mpDone,{net:'host',map:i})}
 function mpDone(won){save.coins+=won?60:20;upd();alert(won?'Победа! +60 монет':'Поражение. +20 монет');show('lobby');setSt(N.conn?(N.role=='host'?'Можно сыграть ещё раз: нажмите «Начать бой».':'Ждём, пока хозяин начнёт новый бой.'):'Соединение закрыто.');if(N.role=='host'&&N.conn)document.getElementById('sbtn').style.display=''}
 function onData(m){const f=F;switch(m.k){
@@ -391,5 +416,5 @@ function playStep(n,t){const C=AU.ctx,s=n%8,bar=Math.floor(n/8)%4,d=AU.mus;
   if(s==0)tone(ch[2]*2,.7,'triangle',.07,t,0,d)}}
 setInterval(()=>{const C=AU.ctx;if(!C||C.state!='running'||!AU.on||AU.mode=='none')return;if(nextT<C.currentTime)nextT=C.currentTime+.05;const bpm=AU.mode=='battle'?150:96;
  while(nextT<C.currentTime+.3){playStep(stp,nextT);nextT+=60/bpm/2;stp++}},100);
-show('menu');requestAnimationFrame(tick);if(location.hash.startsWith('#join='))autoJoin();
+show('menu');requestAnimationFrame(tick);if(location.hash.startsWith('#join=')||location.hash.startsWith('#offer='))autoJoin();
 </script></body></html>
